@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEM MAZE — Torchlight Escape</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:radial-gradient(1200px 700px at 50% 0%, #232a52, #12162e 70%); color:#fff6dd;
+         font-family:"Trebuchet MS", Verdana, sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  #wrap { width:980px; max-width:99vw; padding:6px 0 8px; }
+  #titlebar { display:flex; justify-content:space-between; align-items:baseline; padding:0 4px 5px; }
+  #titlebar h1 { font-size:27px; letter-spacing:3px; color:#ffd76a; text-shadow:0 0 18px #ffb84d99; }
+  #titlebar .hook { font-size:14px; font-weight:bold; color:#ffe9a8; }
+  #hud { display:flex; gap:8px; margin-bottom:6px; }
+  .panel { background:linear-gradient(180deg,#2b3260,#1d2247); border:2px solid #5a67a8;
+           border-radius:10px; padding:5px 12px; box-shadow:inset 0 1px 0 #ffffff33, 0 3px 8px #0008; }
+  .panel .label { font-size:11px; letter-spacing:2px; color:#c3cbF2; }
+  .panel .value { font-size:21px; font-weight:bold; color:#ffe9a8; }
+  #torchwrap { flex:1; }
+  #torchbar { height:14px; background:#3a2410; border:1px solid #a8742c; border-radius:7px; overflow:hidden; margin-top:4px; }
+  #torchfill { height:100%; width:100%; background:linear-gradient(90deg,#ff7b2f,#ffb84d,#ffe27a);
+               transition:width .2s linear; }
+  #stage { position:relative; border:3px solid #5a67a8; border-radius:12px; overflow:hidden;
+           box-shadow:0 12px 40px #000c; }
+  canvas { display:block; width:100%; }
+  #banner { position:absolute; inset:0; display:none; flex-direction:column; align-items:center;
+            justify-content:center; background:#0a0d24d9; text-align:center; }
+  #banner h2 { font-size:44px; color:#ffd76a; letter-spacing:2px; margin-bottom:10px; }
+  #banner p { font-size:17px; color:#fff0c4; margin-bottom:6px; }
+  #banner .key { display:inline-block; border:1px solid #aab8e8; border-bottom-width:3px; border-radius:5px;
+                 padding:1px 8px; background:#2b3260; color:#fff; font-weight:bold; }
+  #bottombar { display:flex; gap:8px; margin-top:6px; align-items:stretch; }
+  #inventory { display:flex; gap:16px; align-items:center; }
+  .invitem { text-align:center; }
+  .invitem .icon { font-size:22px; }
+  .invitem .count { font-size:16px; font-weight:bold; color:#ffe9a8; }
+  .invitem .hint { font-size:10px; color:#c3cbf2; letter-spacing:1px; }
+  #controls { flex:1; display:flex; align-items:center; justify-content:space-around; font-size:13px; color:#ffe9a8; }
+  .key { display:inline-block; border:1px solid #aab8e8; border-bottom-width:3px; border-radius:5px;
+         padding:0 7px; background:#2b3260; color:#fff; font-weight:bold; font-size:12px; }
+  #objective { text-align:center; font-size:15px; font-weight:bold; color:#ffe9a8; padding:5px 0 0; letter-spacing:.4px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="titlebar">
+    <h1>◆ GEM MAZE ◆</h1>
+    <div class="hook">Collect all gems, dodge the sentries, escape before your torch dies!</div>
+  </div>
+  <div id="hud">
+    <div class="panel"><div class="label">💎 GEMS</div><div class="value" id="hud-gems">0 / 7</div></div>
+    <div class="panel" id="torchwrap"><div class="label">🔥 TORCH</div>
+      <div id="torchbar"><div id="torchfill"></div></div></div>
+    <div class="panel"><div class="label">⏱ TIME</div><div class="value" id="hud-time">0:00</div></div>
+    <div class="panel"><div class="label">👣 MOVES</div><div class="value" id="hud-moves">0</div></div>
+    <div class="panel"><div class="label">🏰 LEVEL</div><div class="value" id="hud-level">1</div></div>
+    <div class="panel"><div class="label">⭐ SCORE</div><div class="value" id="hud-score">0</div></div>
+    <div class="panel"><div class="label">❤️ LIVES</div><div class="value" id="hud-lives">♥♥♥</div></div>
+  </div>
+  <div id="stage">
+    <canvas id="game" width="960" height="500"></canvas>
+    <div id="banner"><h2 id="banner-title"></h2><p id="banner-text"></p>
+      <p>Press <span class="key">ENTER</span> to continue</p></div>
+  </div>
+  <div id="objective">🎯 Objective: gather every gem to unlock the golden exit door — top-right corner!</div>
+  <div id="bottombar">
+    <div class="panel" id="inventory">
+      <div class="invitem"><div class="icon">🗝️</div><div class="count" id="inv-keys">0</div><div class="hint">KEYS</div></div>
+      <div class="invitem"><div class="icon">🧪</div><div class="count" id="inv-potions">2</div><div class="hint">POTION [SPACE]</div></div>
+      <div class="invitem"><div class="icon">💎</div><div class="count" id="inv-gems">0</div><div class="hint">GEMS HELD</div></div>
+      <div class="invitem"><div class="icon">🗺️</div><div class="count" id="inv-map">0%</div><div class="hint">MAP EXPLORED</div></div>
+    </div>
+    <div class="panel" id="controls">
+      <span><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> / Arrows — Move</span>
+      <span><span class="key">SHIFT</span> — Sprint (burns torch)</span>
+      <span><span class="key">SPACE</span> — Drink potion (+torch)</span>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+// ============ GEM MAZE — Torchlight Escape ============
+// Procedural maze, glowing gems, patrolling sentries with vision cones,
+// a draining torch, and a locked golden exit. Pure canvas, no deps.
+// Bright ambient light: the whole maze reads at a glance; the torch
+// adds a warm pool around the hero and shrinks as it burns down.
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+const $ = id => document.getElementById(id);
+// Screenshot staging: ?shot=1..4 seeds the maze and stages mid-gameplay.
+const SHOT = new URLSearchParams(location.search).get("shot");
+if (SHOT) {
+  let seed = 987654321;
+  Math.random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+}
+
+// ---------- maze generation (recursive backtracker) ----------
+function genMaze(cols, rows) {
+  // cell: walls [N,E,S,W], visited flag
+  const cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
+    cells.push({ x, y, walls: [true, true, true, true], seen: false });
+  const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows) ? null : cells[y * cols + x];
+  const stack = [at(0, 0)]; at(0, 0).seen = true;
+  const DIRS = [[0,-1,0,2],[1,0,1,3],[0,1,2,0],[-1,0,3,1]]; // dx,dy,wall,oppWall
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const opts = DIRS.map(d => ({ d, n: at(cur.x + d[0], cur.y + d[1]) }))
+                     .filter(o => o.n && !o.n.seen);
+    if (!opts.length) { stack.pop(); continue; }
+    const { d, n } = opts[(Math.random() * opts.length) | 0];
+    cur.walls[d[2]] = false; n.walls[d[3]] = false; n.seen = true;
+    stack.push(n);
+  }
+  // knock down a few extra walls so loops exist (escape routes vs sentries)
+  let loops = Math.floor(cols * rows / 14);
+  while (loops-- > 0) {
+    const c = cells[(Math.random() * cells.length) | 0];
+    const d = DIRS[(Math.random() * 4) | 0], n = at(c.x + d[0], c.y + d[1]);
+    if (n) { c.walls[d[2]] = false; n.walls[d[3]] = false; }
+  }
+  return { cols, rows, cells, at };
+}
+// BFS path between cells (for sentry patrol routes)
+function findPath(maze, sx, sy, tx, ty) {
+  const key = (x, y) => y * maze.cols + x, prev = new Map(), q = [[sx, sy]];
+  prev.set(key(sx, sy), null);
+  const DIRS = [[0,-1,0],[1,0,1],[0,1,2],[-1,0,3]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (x === tx && y === ty) break;
+    const c = maze.at(x, y);
+    for (const [dx, dy, w] of DIRS) {
+      if (c.walls[w]) continue;
+      const nx = x + dx, ny = y + dy;
+      if (!prev.has(key(nx, ny))) { prev.set(key(nx, ny), [x, y]); q.push([nx, ny]); }
+    }
+  }
+  if (!prev.has(key(tx, ty))) return [];
+  const path = []; let cur = [tx, ty];
+  while (cur) { path.unshift(cur); cur = prev.get(key(cur[0], cur[1])); }
+  return path;
+}
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const randCellFar = (maze, minD, taken) => {
+  for (let i = 0; i < 400; i++) {
+    const x = (Math.random() * maze.cols) | 0, y = (Math.random() * maze.rows) | 0;
+    if (dist(x, y, 0, maze.rows - 1) < minD) continue;
+    if (taken.some(t => t.x === x && t.y === y)) continue;
+    return { x, y };
+  }
+  return { x: maze.cols - 1, y: 0 };
+};
+
+// ---------- game state ----------
+const G = {
+  level: 1, score: 0, lives: 3, state: "play", // play | banner | over
+  maze: null, cell: 40, ox: 0, oy: 0,
+  player: null, gems: [], sentries: [], exit: null, particles: [],
+  torch: 100, potions: 2, keys: 0, gemsGot: 0, time: 0, shake: 0, flash: 0,
+  runTime: 0, moves: 0, explored: new Set(),
+};
+const GEM_COLORS = ["#4dd8ff","#ff5d8f","#7dff6a","#c07dff","#ffd24d","#4dffe0","#ff8a4d","#6a8aff"];
+function startLevel(level) {
+  const cols = Math.min(13 + level * 2, 23), rows = Math.min(8 + level, 13);
+  G.maze = genMaze(cols, rows);
+  G.cell = Math.floor(Math.min(W / cols, H / rows));
+  G.ox = (W - G.cell * cols) / 2; G.oy = (H - G.cell * rows) / 2;
+  const start = { x: 0, y: rows - 1 };
+  G.exit = { x: cols - 1, y: 0, open: false };
+  G.player = { x: start.x, y: start.y, px: start.x, py: start.y, dir: 1, walk: 0, invuln: 0 };
+  G.explored = new Set([start.x + "," + start.y]);
+  const taken = [start, G.exit];
+  const nGems = Math.min(6 + level, 12);
+  G.gems = [];
+  for (let i = 0; i < nGems; i++) {
+    const p = randCellFar(G.maze, 4, taken); taken.push(p);
+    G.gems.push({ ...p, color: GEM_COLORS[i % GEM_COLORS.length], got: false, phase: Math.random() * 6.28 });
+  }
+  G.gemsGot = 0; G.torch = 100; G.particles = [];
+  // sentries patrol between two far-apart waypoints; more each level
+  G.sentries = [];
+  const nSentries = Math.min(2 + level, 7);
+  for (let i = 0; i < nSentries; i++) {
+    const a = randCellFar(G.maze, 6, taken); taken.push(a);
+    const b = randCellFar(G.maze, 6, taken); taken.push(b);
+    G.sentries.push({ x: a.x, y: a.y, px: a.x, py: a.y, a, b, path: [], idx: 0,
+                      dir: 2, alert: 0, phase: Math.random() * 6.28 });
+  }
+  updateHud();
+}
+function fmtTime(s) { return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"); }
+function updateHud() {
+  $("hud-gems").textContent = G.gemsGot + " / " + G.gems.length;
+  $("hud-level").textContent = G.level;
+  $("hud-score").textContent = G.score;
+  $("hud-time").textContent = fmtTime(G.runTime);
+  $("hud-moves").textContent = G.moves;
+  $("hud-lives").textContent = "♥".repeat(Math.max(G.lives, 0)) + "♡".repeat(Math.max(3 - G.lives, 0));
+  $("inv-keys").textContent = G.keys;
+  $("inv-potions").textContent = G.potions;
+  $("inv-gems").textContent = G.gemsGot;
+  const total = G.maze ? G.maze.cols * G.maze.rows : 1;
+  $("inv-map").textContent = Math.round(G.explored.size / total * 100) + "%";
+  $("torchfill").style.width = Math.max(G.torch, 0) + "%";
+}
+// ---------- input ----------
+const keysDown = {};
+addEventListener("keydown", e => {
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+  keysDown[e.key.toLowerCase()] = true;
+  if (e.key === " " && G.state === "play") drinkPotion();
+  if (e.key === "Enter" && G.state !== "play") advanceBanner();
+});
+addEventListener("keyup", e => keysDown[e.key.toLowerCase()] = false);
+function drinkPotion() {
+  if (G.potions <= 0 || G.torch > 92) return;
+  G.potions--; G.torch = Math.min(100, G.torch + 45);
+  burst(G.player.px, G.player.py, "#7dff6a", 16); updateHud();
+}
+function burst(cx, cy, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, s = 0.6 + Math.random() * 2.2;
+    G.particles.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.6,
+                       life: 1, color, r: 2 + Math.random() * 3 });
+  }
+}
+
+// ---------- update ----------
+function canMove(x, y, dir) { // dir 0=N 1=E 2=S 3=W
+  const c = G.maze.at(x, y); return c && !c.walls[dir];
+}
+function markExplored(cx, cy) {
+  // the map fills as you go: your cell and its open neighbours
+  G.explored.add(cx + "," + cy);
+  const c = G.maze.at(cx, cy);
+  const D = [[0,-1],[1,0],[0,1],[-1,0]];
+  for (let i = 0; i < 4; i++)
+    if (!c.walls[i]) G.explored.add((cx + D[i][0]) + "," + (cy + D[i][1]));
+}
+function update(dt) {
+  G.time += dt;
+  if (G.state !== "play") return;
+  G.runTime += dt;
+  const p = G.player;
+  p.invuln = Math.max(0, p.invuln - dt);
+  G.shake = Math.max(0, G.shake - dt * 3);
+  G.flash = Math.max(0, G.flash - dt * 2);
+  // desired direction from keys (cell-to-cell, smooth interpolation)
+  let want = -1;
+  if (keysDown["arrowup"] || keysDown["w"]) want = 0;
+  else if (keysDown["arrowright"] || keysDown["d"]) want = 1;
+  else if (keysDown["arrowdown"] || keysDown["s"]) want = 2;
+  else if (keysDown["arrowleft"] || keysDown["a"]) want = 3;
+  const sprint = keysDown["shift"];
+  const speed = sprint ? 5.2 : 3.4; // cells per second
+  const atCenter = Math.abs(p.px - p.x) < 0.02 && Math.abs(p.py - p.y) < 0.02;
+  if (atCenter && want >= 0 && canMove(p.x, p.y, want)) {
+    p.dir = want; G.moves++;
+    p.x += [0, 1, 0, -1][want]; p.y += [-1, 0, 1, 0][want];
+    markExplored(p.x, p.y);
+  } else if (want >= 0) p.dir = want;
+  // glide toward target cell
+  const dx = p.x - p.px, dy = p.y - p.py, d = Math.hypot(dx, dy);
+  if (d > 0.001) {
+    const step = Math.min(d, speed * dt);
+    p.px += dx / d * step; p.py += dy / d * step; p.walk += dt * (sprint ? 14 : 10);
+  }
+  // torch drains; sprinting burns it faster
+  G.torch -= dt * (sprint && d > 0.001 ? 2.6 : 1.15);
+  if (G.torch < 25 && G.torch > 0 && !G.exit.open)
+    $("objective").textContent = "⚠️ Torch is dying! Press SPACE to drink a potion (" + G.potions + " left)!";
+  else if (G.torch >= 25 && !G.exit.open)
+    $("objective").textContent = "🎯 Objective: gather every gem to unlock the golden exit door — top-right corner!";
+  if (G.torch <= 0) { G.torch = 0; hurt("Your torch burned out in the dark!"); }
+  // gem pickup
+  for (const g of G.gems) {
+    if (!g.got && g.x === p.x && g.y === p.y && d < 0.4) {
+      g.got = true; G.gemsGot++; G.score += 100;
+      burst(g.x, g.y, g.color, 22);
+      if (G.gemsGot === G.gems.length) {
+        G.exit.open = true; G.keys = 1; G.score += 250;
+        $("objective").textContent = "🔓 All gems gathered — the golden exit is OPEN! Escape top-right!";
+      }
+      updateHud();
+    }
+  }
+  // exit reached?
+  if (G.exit.open && p.x === G.exit.x && p.y === G.exit.y && d < 0.3) levelClear();
+  updateSentries(dt);
+  // particles
+  for (const pt of G.particles) {
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 2.4 * dt; pt.life -= dt * 1.4;
+  }
+  G.particles = G.particles.filter(pt => pt.life > 0);
+  updateHud();
+}
+// ---------- sentries ----------
+function updateSentries(dt) {
+  const p = G.player;
+  for (const s of G.sentries) {
+    // vision: player inside cone (range 3.2 cells, ±38°)
+    const dx = p.px - s.px, dy = p.py - s.py, d = Math.hypot(dx, dy);
+    const facing = [ [0,-1],[1,0],[0,1],[-1,0] ][s.dir];
+    const dot = d > 0.01 ? (dx * facing[0] + dy * facing[1]) / d : 1;
+    const sees = d < 3.2 && dot > 0.78;
+    s.alert = sees ? Math.min(1, s.alert + dt * 2.2) : Math.max(0, s.alert - dt * 0.8);
+    const chasing = s.alert >= 1;
+    // pick target: chase player when alerted, else patrol waypoints
+    const atCenter = Math.abs(s.px - s.x) < 0.02 && Math.abs(s.py - s.y) < 0.02;
+    if (atCenter) {
+      let tx, ty;
+      if (chasing) { tx = p.x; ty = p.y; }
+      else {
+        if (!s.path.length || s.idx >= s.path.length) {
+          const dest = (s.x === s.a.x && s.y === s.a.y) ? s.b : s.a;
+          s.path = findPath(G.maze, s.x, s.y, dest.x, dest.y); s.idx = 1;
+        }
+        const nxt = s.path[Math.min(s.idx, s.path.length - 1)] || [s.x, s.y];
+        tx = nxt[0]; ty = nxt[1]; s.idx++;
+      }
+      if (chasing) {
+        const path = findPath(G.maze, s.x, s.y, tx, ty);
+        if (path.length > 1) { tx = path[1][0]; ty = path[1][1]; }
+      }
+      const mx = tx - s.x, my = ty - s.y;
+      if (mx || my) {
+        s.dir = mx > 0 ? 1 : mx < 0 ? 3 : my > 0 ? 2 : 0;
+        if (canMove(s.x, s.y, s.dir)) { s.x = tx; s.y = ty; }
+      }
+    }
+    const speed = chasing ? 2.9 : 1.7;
+    const ddx = s.x - s.px, ddy = s.y - s.py, dd = Math.hypot(ddx, ddy);
+    if (dd > 0.001) {
+      const step = Math.min(dd, speed * dt);
+      s.px += ddx / dd * step; s.py += ddy / dd * step;
+    }
+    if (d < 0.45) hurt("A sentry caught you in the maze!");
+  }
+}
+function hurt(msg) {
+  if (G.player.invuln > 0 || G.state !== "play") return;
+  G.lives--; G.shake = 1; G.flash = 1; updateHud();
+  if (G.lives <= 0) {
+    G.state = "over";
+    showBanner("💀 GAME OVER", msg + "<br>Final score: <b>" + G.score + "</b> · reached level " + G.level +
+      "<br>Time " + fmtTime(G.runTime) + " · " + G.moves + " moves");
+  } else {
+    const p = G.player;
+    p.x = 0; p.y = G.maze.rows - 1; p.px = p.x; p.py = p.y; p.invuln = 2;
+    G.torch = Math.max(G.torch, 55);
+    burst(p.x, p.y, "#ff5d5d", 18);
+  }
+}
+function levelClear() {
+  G.score += 500 + Math.round(G.torch) * 5;
+  G.state = "banner";
+  showBanner("🏆 LEVEL " + G.level + " CLEAR!",
+    "You escaped with every gem in " + fmtTime(G.runTime) + " and " + G.moves + " moves!" +
+    "<br>Torch bonus +" + (Math.round(G.torch) * 5) + " · Score: <b>" + G.score +
+    "</b> — next maze is bigger, with more sentries…");
+}
+function showBanner(title, html) {
+  $("banner-title").textContent = title;
+  $("banner-text").innerHTML = html;
+  $("banner").style.display = "flex";
+}
+function advanceBanner() {
+  $("banner").style.display = "none";
+  if (G.state === "over") { G.level = 1; G.score = 0; G.lives = 3; G.potions = 2; G.keys = 0; G.runTime = 0; G.moves = 0; }
+  else G.level++;
+  G.state = "play";
+  $("objective").textContent = "🎯 Objective: gather every gem to unlock the golden exit door — top-right corner!";
+  startLevel(G.level);
+}
+// ---------- rendering (bright: whole maze readable) ----------
+const cellPx = (cx, cy) => [G.ox + (cx + 0.5) * G.cell, G.oy + (cy + 0.5) * G.cell];
+function drawFloorAndWalls() {
+  const { cols, rows } = G.maze, c = G.cell;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#2c3468"); bg.addColorStop(1, "#232a56");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const px = G.ox + x * c, py = G.oy + y * c;
+    ctx.fillStyle = (x + y) % 2 ? "#343d78" : "#2e3670";
+    ctx.fillRect(px, py, c, c);
+    ctx.fillStyle = "#ffffff14";
+    if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(px + c * 0.2, py + c * 0.6, c * 0.25, 2);
+  }
+  // start pad + exit door under everything else
+  drawPad(0, rows - 1, "#35c98a", "START");
+  drawExit();
+  // walls as chunky pale stone bricks, dark outline, bright top edge
+  ctx.lineCap = "round";
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const cell = G.maze.at(x, y), px = G.ox + x * c, py = G.oy + y * c;
+    const segs = [];
+    if (cell.walls[0]) segs.push([px, py, px + c, py]);
+    if (cell.walls[3]) segs.push([px, py, px, py + c]);
+    if (y === rows - 1 && cell.walls[2]) segs.push([px, py + c, px + c, py + c]);
+    if (x === cols - 1 && cell.walls[1]) segs.push([px + c, py, px + c, py + c]);
+    for (const [x1, y1, x2, y2] of segs) {
+      ctx.strokeStyle = "#141838"; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(x1, y1 + 2); ctx.lineTo(x2, y2 + 2); ctx.stroke();
+      ctx.strokeStyle = "#8b9ad6"; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = "#c9d4ff"; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(x1, y1 - 2); ctx.lineTo(x2, y2 - 2); ctx.stroke();
+    }
+  }
+}
+function drawPad(cx, cy, color, label) {
+  const [px, py] = cellPx(cx, cy), c = G.cell;
+  ctx.fillStyle = color + "66";
+  ctx.beginPath(); ctx.arc(px, py, c * 0.42, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.fillStyle = "#eafff3"; ctx.font = "bold " + Math.max(9, c * 0.24) + "px Trebuchet MS";
+  ctx.textAlign = "center"; ctx.fillText(label, px, py + c * 0.62);
+}
+function drawExit() {
+  const [px, py] = cellPx(G.exit.x, G.exit.y), c = G.cell, open = G.exit.open;
+  const pulse = 0.5 + 0.5 * Math.sin(G.time * 4);
+  ctx.save();
+  ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = open ? 22 + pulse * 16 : 14;
+  ctx.fillStyle = open ? "#a86a10" : "#7a5a14";
+  ctx.fillRect(px - c * 0.36, py - c * 0.44, c * 0.72, c * 0.88);
+  ctx.fillStyle = open ? "#ffd76a" : "#ffb84d";
+  ctx.fillRect(px - c * 0.28, py - c * 0.36, c * 0.56, c * 0.72);
+  ctx.restore();
+  ctx.fillStyle = "#3a2403"; ctx.font = "bold " + c * 0.42 + "px Trebuchet MS"; ctx.textAlign = "center";
+  ctx.fillText(open ? "➜" : "🔒", px, py + c * 0.15);
+  ctx.fillStyle = "#ffe9a8";
+  ctx.font = "bold " + Math.max(10, c * 0.26) + "px Trebuchet MS";
+  ctx.fillText("EXIT", px, py + c * 0.64);
+}
+function drawGems() {
+  const c = G.cell;
+  for (const g of G.gems) {
+    if (g.got) continue;
+    const [px, py] = cellPx(g.x, g.y);
+    const bob = Math.sin(G.time * 3 + g.phase) * c * 0.06, r = c * 0.3;
+    ctx.save();
+    ctx.shadowColor = g.color; ctx.shadowBlur = 20;
+    ctx.fillStyle = g.color;
+    ctx.beginPath();
+    ctx.moveTo(px, py + bob - r); ctx.lineTo(px + r * 0.75, py + bob);
+    ctx.lineTo(px, py + bob + r); ctx.lineTo(px - r * 0.75, py + bob);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = "#ffffffdd";
+    ctx.beginPath();
+    ctx.moveTo(px, py + bob - r); ctx.lineTo(px + r * 0.38, py + bob - r * 0.1);
+    ctx.lineTo(px, py + bob + r * 0.25); ctx.lineTo(px - r * 0.38, py + bob - r * 0.1);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    const tw = (Math.sin(G.time * 5 + g.phase * 2) + 1) / 2;
+    ctx.strokeStyle = "rgba(255,255,255," + (0.4 + tw * 0.6) + ")"; ctx.lineWidth = 1.8;
+    const sx = px + r * 0.85, sy = py + bob - r * 0.85, sr = 3 + tw * 5;
+    ctx.beginPath();
+    ctx.moveTo(sx - sr, sy); ctx.lineTo(sx + sr, sy);
+    ctx.moveTo(sx, sy - sr); ctx.lineTo(sx, sy + sr); ctx.stroke();
+  }
+}
+function drawSentries() {
+  const c = G.cell;
+  for (const s of G.sentries) {
+    const [px, py] = cellPx(s.px, s.py);
+    // vision cone: bright amber, red when alerted
+    const ang = [ -Math.PI / 2, 0, Math.PI / 2, Math.PI ][s.dir];
+    const range = c * 3.2, spread = 0.66;
+    const grad = ctx.createRadialGradient(px, py, 4, px, py, range);
+    const hot = s.alert > 0.05;
+    grad.addColorStop(0, hot ? "rgba(255,60,60,0.5)" : "rgba(255,205,70,0.42)");
+    grad.addColorStop(1, "rgba(255,205,70,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.moveTo(px, py);
+    ctx.arc(px, py, range, ang - spread, ang + spread); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = hot ? "rgba(255,90,90,0.8)" : "rgba(255,220,120,0.55)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(px, py);
+    ctx.arc(px, py, range, ang - spread, ang + spread); ctx.closePath(); ctx.stroke();
+    // body: crimson hooded warden, pale trim so it pops on blue stone
+    const bob = Math.sin(G.time * 6 + s.phase) * 1.6;
+    ctx.save();
+    ctx.shadowColor = hot ? "#ff4040" : "#c22a3a"; ctx.shadowBlur = 14;
+    ctx.fillStyle = "#a51f33";
+    ctx.beginPath(); ctx.arc(px, py + bob, c * 0.32, Math.PI, 0); ctx.fill();
+    ctx.fillRect(px - c * 0.32, py + bob, c * 0.64, c * 0.36);
+    ctx.restore();
+    ctx.strokeStyle = "#ffd9de"; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(px, py + bob, c * 0.32, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = "#40101a";
+    ctx.beginPath(); ctx.arc(px, py + bob - c * 0.08, c * 0.2, 0, 6.29); ctx.fill();
+    const ex = [0, 1, 0, -1][s.dir] * c * 0.07, ey = [-1, 0, 1, 0][s.dir] * c * 0.05;
+    ctx.fillStyle = hot ? "#ff2222" : "#ffe27a";
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(px + ex + sgn * c * 0.085, py + bob - c * 0.1 + ey, c * 0.052, 0, 6.29); ctx.fill();
+    }
+    if (s.alert > 0.05 && s.alert < 1) {
+      ctx.fillStyle = "#ffe27a"; ctx.font = "bold " + c * 0.46 + "px Trebuchet MS"; ctx.textAlign = "center";
+      ctx.fillText("?", px, py - c * 0.5);
+    } else if (s.alert >= 1) {
+      ctx.fillStyle = "#ff4040"; ctx.font = "bold " + c * 0.54 + "px Trebuchet MS"; ctx.textAlign = "center";
+      ctx.fillText("!", px, py - c * 0.5);
+    }
+  }
+}
+function drawPlayer() {
+  const p = G.player, c = G.cell, [px, py] = cellPx(p.px, p.py);
+  if (p.invuln > 0 && Math.floor(G.time * 10) % 2 === 0) ctx.globalAlpha = 0.4;
+  const bob = Math.abs(Math.sin(p.walk)) * c * 0.05;
+  // emerald cloak with pale trim
+  ctx.save(); ctx.shadowColor = "#35c98a"; ctx.shadowBlur = 12;
+  ctx.fillStyle = "#1fae7c";
+  ctx.beginPath(); ctx.arc(px, py - bob, c * 0.32, Math.PI, 0); ctx.fill();
+  ctx.fillRect(px - c * 0.32, py - bob, c * 0.64, c * 0.34);
+  ctx.restore();
+  ctx.strokeStyle = "#d8ffe9"; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(px, py - bob, c * 0.32, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = "#ffd9a8";
+  ctx.beginPath(); ctx.arc(px, py - bob - c * 0.1, c * 0.2, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#0d6b4a"; ctx.lineWidth = c * 0.1;
+  ctx.beginPath(); ctx.arc(px, py - bob - c * 0.12, c * 0.22, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+  const ex = [0, 1, 0, -1][p.dir] * c * 0.07, ey = [-1, 0, 1, 0][p.dir] * c * 0.05;
+  ctx.fillStyle = "#1a1a1a";
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(px + ex + sgn * c * 0.08, py - bob - c * 0.1 + ey, c * 0.045, 0, 6.29); ctx.fill();
+  }
+  // torch in hand, flame flickers
+  const tx = px + c * 0.36, ty = py - bob + c * 0.05;
+  ctx.strokeStyle = "#8a5a24"; ctx.lineWidth = 4.4;
+  ctx.beginPath(); ctx.moveTo(tx, ty + c * 0.22); ctx.lineTo(tx, ty - c * 0.12); ctx.stroke();
+  const fl = 1 + Math.sin(G.time * 13) * 0.18 + Math.sin(G.time * 29) * 0.1;
+  ctx.save(); ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 26;
+  ctx.fillStyle = "#ff9a2f";
+  ctx.beginPath(); ctx.ellipse(tx, ty - c * 0.2, c * 0.12 * fl, c * 0.2 * fl, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#ffe27a";
+  ctx.beginPath(); ctx.ellipse(tx, ty - c * 0.17, c * 0.065 * fl, c * 0.12 * fl, 0, 0, 6.29); ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+function drawTorchLight() {
+  // gentle vignette only — ambient light keeps the maze visible;
+  // the warm pool around the hero shrinks as the torch burns down.
+  const p = G.player, [px, py] = cellPx(p.px, p.py);
+  const frac = Math.max(G.torch, 0) / 100;
+  const radius = G.cell * (5 + frac * 7) * (1 + Math.sin(G.time * 11) * 0.02);
+  const grad = ctx.createRadialGradient(px, py, radius * 0.45, px, py, radius);
+  grad.addColorStop(0, "rgba(8,10,26,0)");
+  grad.addColorStop(1, "rgba(8,10,26,0.34)");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  const warm = ctx.createRadialGradient(px, py, 2, px, py, radius * 0.6);
+  warm.addColorStop(0, "rgba(255,190,90,0.26)"); warm.addColorStop(1, "rgba(255,190,90,0)");
+  ctx.fillStyle = warm; ctx.fillRect(0, 0, W, H);
+}
+function drawMinimap() {
+  // map fills as you go: explored cells bright, the rest faint outline
+  const { cols, rows } = G.maze, mw = 164, mh = mw * rows / cols;
+  const mx = W - mw - 12, my = H - mh - 12, s = mw / cols;
+  ctx.fillStyle = "rgba(16,20,46,0.92)"; ctx.fillRect(mx - 6, my - 20, mw + 12, mh + 26);
+  ctx.strokeStyle = "#8b9ad6"; ctx.lineWidth = 2; ctx.strokeRect(mx - 6, my - 20, mw + 12, mh + 26);
+  const pct = Math.round(G.explored.size / (cols * rows) * 100);
+  ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 11px Trebuchet MS"; ctx.textAlign = "left";
+  ctx.fillText("🗺 MAP — " + pct + "% explored", mx, my - 7);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    if (G.explored.has(x + "," + y)) {
+      ctx.fillStyle = "#46539c"; ctx.fillRect(mx + x * s, my + y * s, s, s);
+    }
+  }
+  ctx.fillStyle = "#aab8e8";
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const cell = G.maze.at(x, y);
+    if (cell.walls[0]) ctx.fillRect(mx + x * s, my + y * s, s, 1.8);
+    if (cell.walls[3]) ctx.fillRect(mx + x * s, my + y * s, 1.8, s);
+  }
+  for (const g of G.gems) if (!g.got) {
+    ctx.fillStyle = g.color;
+    ctx.beginPath(); ctx.arc(mx + (g.x + 0.5) * s, my + (g.y + 0.5) * s, 3, 0, 6.29); ctx.fill();
+  }
+  ctx.fillStyle = "#ffd76a";
+  ctx.fillRect(mx + G.exit.x * s + 1, my + G.exit.y * s + 1, s - 2, s - 2);
+  for (const sn of G.sentries) {
+    ctx.fillStyle = "#ff5d5d";
+    ctx.beginPath(); ctx.arc(mx + (sn.px + 0.5) * s, my + (sn.py + 0.5) * s, 3.2, 0, 6.29); ctx.fill();
+  }
+  ctx.fillStyle = "#7dff6a";
+  ctx.beginPath(); ctx.arc(mx + (G.player.px + 0.5) * s, my + (G.player.py + 0.5) * s, 3.8, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#0b0e1a"; ctx.lineWidth = 1.4; ctx.stroke();
+}
+function drawParticles() {
+  for (const pt of G.particles) {
+    const [px, py] = cellPx(pt.x, pt.y);
+    ctx.globalAlpha = Math.max(pt.life, 0);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(px, py, pt.r, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  ctx.save();
+  if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake * 10, (Math.random() - 0.5) * G.shake * 10);
+  drawFloorAndWalls();
+  drawGems();
+  drawSentries();
+  drawPlayer();
+  drawParticles();
+  drawTorchLight();
+  ctx.restore();
+  if (G.flash > 0) { ctx.fillStyle = "rgba(255,40,40," + G.flash * 0.28 + ")"; ctx.fillRect(0, 0, W, H); }
+  if (G.torch < 25 && G.state === "play") {
+    const pulse = 0.08 + 0.06 * Math.sin(G.time * 6);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, H * 0.75);
+    vg.addColorStop(0, "rgba(120,10,10,0)"); vg.addColorStop(1, "rgba(120,10,10," + pulse + ")");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+  drawMinimap();
+}
+// ---------- screenshot staging (?shot=1..4) ----------
+function stageShot(n) {
+  // mid-gameplay: some gems held, score counted, torch part-burned,
+  // hero near a sentry whose cone is showing, map partly explored.
+  const got = Math.min(4, G.gems.length - 1);
+  for (let i = 0; i < got; i++) G.gems[i].got = true;
+  G.gemsGot = got; G.score = got * 100 + 250; G.torch = 60;
+  G.runTime = 83; G.moves = 47; G.potions = 1;
+  const s = G.sentries[0];
+  const p = G.player;
+  p.x = Math.max(0, s.x - 3); p.y = s.y; p.px = p.x + 0.35; p.py = p.y; p.dir = 1;
+  s.dir = 3; s.alert = 0.55; // cone toward hero, "?" showing
+  for (let y = 0; y < G.maze.rows; y++)
+    for (let x = 0; x < G.maze.cols; x++)
+      if (dist(x, y, p.x, p.y) < 5 || dist(x, y, 0, G.maze.rows - 1) < 4)
+        G.explored.add(x + "," + y);
+  burst(p.x, p.y, "#ffd76a", 14);
+  if (n >= 2) { G.level = 2; }
+  if (n >= 3) { // exit open moment
+    for (const g of G.gems) g.got = true;
+    G.gemsGot = G.gems.length; G.exit.open = true; G.keys = 1; G.score = 1200; G.torch = 44;
+    $("objective").textContent = "🔓 All gems gathered — the golden exit is OPEN! Escape top-right!";
+  }
+  updateHud();
+}
+// ---------- main loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  update(dt); draw();
+  requestAnimationFrame(frame);
+}
+startLevel(SHOT && +SHOT >= 2 ? 2 : 1);
+if (SHOT) stageShot(+SHOT || 1);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
